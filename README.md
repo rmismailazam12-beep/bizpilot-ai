@@ -1,10 +1,10 @@
 # BizPilot AI
 
-**Status:** Day 4 planning baseline; no working application yet.  
+**Status:** Day 6 local full-stack teaching prototype (fictional data only).  
 **Product lead:** Raees Muhammad Ismail  
 **Approach:** AI-assisted software engineering, with human review and testing.
 
-BizPilot AI is a proposed business management dashboard for small retail businesses. It will bring products, inventory, orders, customer records and business performance together, then offer read-only AI insights.
+BizPilot AI is a developing business management dashboard for small retail businesses. It will bring products, inventory, orders, customer records and business performance together, then offer read-only AI insights.
 
 ## Initial release (MVP)
 
@@ -16,9 +16,9 @@ BizPilot AI is a proposed business management dashboard for small retail busines
 
 Later releases will add grounded AI explanations, expense tracking and optional subscription billing. Real payment processing is excluded from the MVP.
 
-## Proposed stack
+## Stack
 
-React + Tailwind CSS (frontend), FastAPI (backend), PostgreSQL (database). An LLM API is planned for read-only interpretation after the deterministic business logic works. The final deployment provider has not been selected.
+React + Tailwind CSS (frontend), FastAPI (backend), SQLite (local prototype database). PostgreSQL is planned for a later milestone. An LLM API is planned for read-only interpretation after the deterministic business logic works. The final deployment provider has not been selected.
 
 ## Development documentation
 
@@ -27,4 +27,11 @@ React + Tailwind CSS (frontend), FastAPI (backend), PostgreSQL (database). An LL
 - [API design](docs/API_PLAN.md)
 - [Acceptance criteria and backlog](docs/ACCEPTANCE.md)
 
-The documents are design proposals, not claims of implemented capabilities. Code, test automation and deployment will be added in later milestones.
+- [Day 5 frontend milestone](docs/DAY5_FRONTEND.md)
+- [Day 6 backend and local setup](docs/DAY6_BACKEND.md)
+
+## Current capabilities
+
+The frontend retrieves server-calculated business metrics, inventory, fictional orders and customer records from SQLite. The local demo can register an immediately completed single-product sale, reject insufficient stock, retry a request without a duplicate sale, and record a full resellable return for a new demo sale. Changes persist across backend restarts. See Day 6 for setup and tests.
+
+**Do not deploy this local demo publicly.** No authentication, role enforcement, tenant isolation, actual payment processing or LLM integration has been implemented. Day 4 requirements and architecture documents are future design proposals, not claims of implemented capabilities.
