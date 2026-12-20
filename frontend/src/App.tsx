@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Box, CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Download, LayoutGrid, Lightbulb, Menu, Package, Search, Shirt, Sparkles, Users, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ApiError, createSale, delta, exactMoney, getDashboard, money, returnSale, shortDate } from './api'
-import type { Dashboard, Order, Product, Series } from './api'
+import type { Dashboard, Order, Product, Series, Identity } from './api'
+import { SignOut } from './SignOut'
 import { Operations } from './Operations'
 import type { PendingOperation } from './Operations'
 
@@ -31,28 +32,28 @@ function SalesChart({days,series}:{days:number;series:Series}){
   </div>
 }
 function OrdersTable({items,limit,asOf}:{items:Order[];limit?:number;asOf:string}){const rows=limit?items.slice(0,limit):items;return <div className="table-scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Status</th><th className="align-right">Order total</th></tr></thead><tbody>{rows.map(o=><tr key={o.id}><td className="strong">#{o.id}</td><td>{o.customer}</td><td className="muted">{shortDate(o.day,asOf)}</td><td><Badge status={o.status}/></td><td className="align-right strong">{exactMoney(o.total)}</td></tr>)}</tbody></table>{rows.length===0&&<div className="empty">No orders found.</div>}</div>}
-const PENDING_KEY='bizpilot-day6-pending-operation'
-function readPending():PendingOperation|null{
-  try{return JSON.parse(sessionStorage.getItem(PENDING_KEY)||'null') as PendingOperation|null}catch{return null}
+function readPending(key:string):PendingOperation|null{
+  try{return JSON.parse(sessionStorage.getItem(key)||'null') as PendingOperation|null}catch{return null}
 }
 
-export default function App(){
+export function OwnerDashboard({user,onSignedOut}:{user:Identity;onSignedOut:()=>void}){
+  const PENDING_KEY='bizpilot-day7-pending-'+user.userId+'-'+user.businessId
   const [days,setDays]=useState(30)
   const [data,setData]=useState<Dashboard|null>(null)
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
   const [revision,setRevision]=useState(0)
-  const [pending,setPending]=useState<PendingOperation|null>(readPending)
+  const [pending,setPending]=useState<PendingOperation|null>(()=>readPending(PENDING_KEY))
   const [busy,setBusy]=useState(false)
   const [message,setMessage]=useState<{text:string;error:boolean}|null>(null)
   useEffect(()=>{
     const controller=new AbortController()
     setLoading(true);setError('')
-    getDashboard(days,controller.signal).then(d=>{if(!controller.signal.aborted)setData(d)})
-      .catch(()=>{if(!controller.signal.aborted)setError('Cannot retrieve the database. Make sure the FastAPI backend is running on port 8000.')})
+    getDashboard(days,user,controller.signal).then(d=>{if(!controller.signal.aborted)setData(d)})
+      .catch(e=>{if(controller.signal.aborted)return;if(e instanceof ApiError&&[401,403].includes(e.status))onSignedOut();else setError('Cannot retrieve the database. Make sure the FastAPI backend is running on port 8000.')})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false)})
     return ()=>controller.abort()
-  },[days,revision])
+  },[days,revision,user.userId,user.businessId,onSignedOut])
   function refresh(){setRevision(v=>v+1)}
   async function execute(op:PendingOperation){
     if(busy)return
@@ -60,11 +61,11 @@ export default function App(){
     // Keep the exact operation key through a network failure and browser reload in this tab.
     try{
       sessionStorage.setItem(PENDING_KEY,JSON.stringify(op))
-      const result=op.kind==='sale'?await createSale({product_id:op.product_id,customer_id:op.customer_id,quantity:op.quantity,operation_key:op.key}):await returnSale(op.orderId,op.key)
+      const result=op.kind==='sale'?await createSale(user,{product_id:op.product_id,customer_id:op.customer_id,quantity:op.quantity,operation_key:op.key}):await returnSale(user,op.orderId,op.key)
       setMessage({text:result.orderId+' — '+result.status+'. Stock and reports have been recorded in SQLite.',error:false})
       sessionStorage.removeItem(PENDING_KEY);setPending(null);refresh()
     }catch(e){
-      if(e instanceof ApiError&&e.status>=400&&e.status<500){
+      if(e instanceof ApiError&&[401,403].includes(e.status)){onSignedOut()}else if(e instanceof ApiError&&e.status>=400&&e.status<500){
         setMessage({text:e.message,error:true});sessionStorage.removeItem(PENDING_KEY);setPending(null);refresh()
       }else{
         setMessage({text:'Outcome not confirmed. Keep this operation and retry with the same key to prevent a duplicate.',error:true})
@@ -72,10 +73,10 @@ export default function App(){
     }finally{setBusy(false)}
   }
   if(!data)return <main className="connection-screen"><div className="card connection-card"><h1>BizPilot AI</h1><p>{error||'Loading business data from FastAPI…'}</p>{error&&<button className="primary" onClick={refresh}>Retry connection</button>}</div></main>
-  return <DashboardView data={data} selectedDays={days} changeDays={setDays} loading={loading} error={error} refresh={refresh} pending={pending} busy={busy} message={message} execute={execute}/>
+  return <DashboardView user={user} onSignedOut={onSignedOut} data={data} selectedDays={days} changeDays={setDays} loading={loading} error={error} refresh={refresh} pending={pending} busy={busy} message={message} execute={execute}/>
 }
 
-function DashboardView({data,selectedDays,changeDays,loading,error,refresh,pending,busy,message,execute}:{data:Dashboard;selectedDays:number;changeDays:(d:number)=>void;loading:boolean;error:string;refresh:()=>void;pending:PendingOperation|null;busy:boolean;message:{text:string;error:boolean}|null;execute:(op:PendingOperation)=>void}){
+function DashboardView({user,onSignedOut,data,selectedDays,changeDays,loading,error,refresh,pending,busy,message,execute}:{user:Identity;onSignedOut:()=>void;data:Dashboard;selectedDays:number;changeDays:(d:number)=>void;loading:boolean;error:string;refresh:()=>void;pending:PendingOperation|null;busy:boolean;message:{text:string;error:boolean}|null;execute:(op:PendingOperation)=>void}){
   const [page,setPage]=useState<Page>('overview')
   const [search,setSearch]=useState('')
   const [status,setStatus]=useState('All statuses')
@@ -101,10 +102,10 @@ function DashboardView({data,selectedDays,changeDays,loading,error,refresh,pendi
   return <div className="app-shell">
     {menu&&<button aria-label="Close menu" className="backdrop" onClick={()=>setMenu(false)}/>}
     <aside className={'sidebar '+(menu?'open':'')}><div className="brand"><span className="brand-icon"><BarChart3 size={26} strokeWidth={2.5}/></span><span>bizpilot<span className="brand-accent">.</span><small>BUSINESS SUITE</small></span><button className="mobile-close" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={20}/></button></div>
-    <div className="workspace"><span className="workspace-icon">N</span><div><strong>Northline Outfitters</strong><span>Demo workspace</span></div></div>
+    <div className="workspace"><span className="workspace-icon">{user.businessName[0]}</span><div><strong>{user.businessName}</strong><span>Demo workspace</span></div></div>
     <nav aria-label="Main navigation"><div className="nav-label">WORKSPACE</div>{nav.map(({key,label,icon:Icon})=><button className={'nav-item '+(page===key?'active':'')} aria-current={page===key?'page':undefined} key={key} onClick={()=>navigate(key)}><Icon size={19} strokeWidth={1.8}/><span>{label}</span>{page===key&&<span className="active-dot"/>}</button>)}</nav>
-    <div className="sidebar-footer"><span className="avatar">RI</span><div><strong>Raees Ismail</strong><span>Local demo · no login</span></div></div></aside>
-    <main className="main"><header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={()=>setMenu(true)}><Menu size={24}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{nav.find(n=>n.key===page)?.label}</strong></div><div className="demo-tag"><span/> {error?'Connection lost':'SQLite demo data'}</div></header>
+    <div className="sidebar-footer"><span className="avatar">{user.name.split(" ").map(n=>n[0]).join("")}</span><div><strong>{user.name}</strong><span>Owner · signed in</span></div></div></aside>
+    <main className="main"><header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={()=>setMenu(true)}><Menu size={24}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{nav.find(n=>n.key===page)?.label}</strong></div><div className="demo-tag"><span/> {error?'Connection lost':'Owner · demo'}</div><SignOut user={user} onSignedOut={onSignedOut} disabled={busy}/></header>
     <div className="content"><div className="page-heading"><div><p className="date-line"><CalendarDays size={14}/> Demo as of {asOf}</p><h1>{details.title}</h1><p>{details.sub}</p></div><div className="actions"><label className="select-wrap"><CalendarDays size={16}/><select aria-label="Date range" value={selectedDays} onChange={e=>{changeDays(Number(e.target.value));setExported(false)}} disabled={loading||busy}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select><ChevronDown size={14}/></label><button className="primary" onClick={exportReport} disabled={unavailable||busy}><Download size={17}/> Export report</button></div></div>
     {loading&&<p role="status" className="notice">Refreshing database records…</p>}
     {error&&<div role="alert" className="notice error-notice">{error} Showing the last successfully fetched snapshot. <button className="text-button" onClick={refresh}>Retry connection</button></div>}
@@ -117,5 +118,5 @@ function DashboardView({data,selectedDays,changeDays,loading,error,refresh,pendi
     {page==='customers'&&<section className="card full-panel"><div className="panel-head"><div><h2>Customer activity</h2><p>Fictional customer records · Completed sales only</p></div></div><div className="filters"><label className="search"><Search size={17}/><input aria-label="Search customers" placeholder="Search customers" value={search} onChange={e=>setSearch(e.target.value)}/></label></div><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Completed orders</th><th className="align-right">Net spending</th></tr></thead><tbody>{filteredCustomers.map(c=><tr key={c.name}><td className="strong">{c.name}</td><td>{c.orders}</td><td className="align-right">{exactMoney(c.spend)}</td></tr>)}</tbody></table>{!filteredCustomers.length&&<div className="empty">No customers match your search.</div>}</div></section>}
     {page==='reports'&&<>{metricCards}<SalesChart days={days} series={series}/><section className="card full-panel"><div className="panel-head"><div><h2>Product performance</h2><p>Ranked by completed units in the selected period</p></div></div><div className="table-scroll"><table><thead><tr><th>Product</th><th>Units sold</th><th>Net sales</th></tr></thead><tbody>{winners.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.units}</td><td>{exactMoney(p.netSales)}</td></tr>)}</tbody></table></div></section></>}
     {page==='insights'&&<><div className="notice insight-notice"><Lightbulb size={18}/> Rule-based demonstration only. Live AI integration is planned for a later milestone.</div>{insights}</>}
-    <footer>BizPilot AI · Day 6 database prototype · Local fictional data only · No authentication or payments</footer></div></main></div>
+    <footer>BizPilot AI · Day 7 authenticated demo · Local fictional data only · No real payments</footer></div></main></div>
 }

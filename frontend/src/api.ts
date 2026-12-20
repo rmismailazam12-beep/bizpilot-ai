@@ -8,12 +8,13 @@ export type Dashboard = {
   products:Product[]; orders:Order[]; customers:{id:number;name:string;orders:number;spend:number}[];
   winners:{id:string;name:string;units:number;netSales:number}[]; series:Series;
 }
+export type Identity={userId:number;email:string;name:string;businessId:number;businessName:string;role:'owner'|'employee'}
 export type OperationResult = {orderId:string;status:string;quantity:number;total:number}
 export class ApiError extends Error {
   constructor(public status:number, message:string){super(message)}
 }
 async function request<T>(url:string,init?:RequestInit):Promise<T>{
-  const response=await fetch(url,{...init,headers:{'Content-Type':'application/json',...init?.headers},cache:'no-store'})
+  const response=await fetch(url,{...init,headers:{'Content-Type':'application/json',...init?.headers},cache:'no-store',credentials:'same-origin'})
   if(!response.ok){
     const data=await response.json().catch(()=>null)
     const detail=typeof data?.detail==='string'?data.detail:('Request failed ('+response.status+').')
@@ -21,9 +22,14 @@ async function request<T>(url:string,init?:RequestInit):Promise<T>{
   }
   return response.json() as Promise<T>
 }
-export const getDashboard=(days:number,signal?:AbortSignal)=>request<Dashboard>('/api/dashboard?days='+days,{signal})
-export const createSale=(body:{product_id:string;customer_id:number;quantity:number;operation_key:string})=>request<OperationResult>('/api/demo/sales',{method:'POST',body:JSON.stringify(body)})
-export const returnSale=(id:string,key:string)=>request<OperationResult>('/api/demo/sales/'+encodeURIComponent(id)+'/return',{method:'POST',body:JSON.stringify({operation_key:key})})
+const context=(user:Identity)=>({'X-BizPilot-Context':user.userId+':'+user.businessId})
+export const getMe=(signal?:AbortSignal)=>request<Identity>('/api/me',{signal})
+export const login=(email:string,password:string)=>request<Identity>('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})})
+export const logout=(user:Identity)=>request<{status:string}>('/api/auth/logout',{method:'POST',headers:context(user)})
+export const getDashboard=(days:number,user:Identity,signal?:AbortSignal)=>request<Dashboard>('/api/dashboard?days='+days,{signal,headers:context(user)})
+export const getInventory=(user:Identity,signal?:AbortSignal)=>request<{products:Product[]}>('/api/inventory',{signal,headers:context(user)})
+export const createSale=(user:Identity,body:{product_id:string;customer_id:number;quantity:number;operation_key:string})=>request<OperationResult>('/api/demo/sales',{method:'POST',headers:context(user),body:JSON.stringify(body)})
+export const returnSale=(user:Identity,id:string,key:string)=>request<OperationResult>('/api/demo/sales/'+encodeURIComponent(id)+'/return',{method:'POST',headers:context(user),body:JSON.stringify({operation_key:key})})
 export const money=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(cents/100)
 export const exactMoney=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100)
 export const delta=(current:number,previous:number)=>previous===0?null:100*(current-previous)/previous

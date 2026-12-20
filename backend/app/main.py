@@ -1,68 +1,118 @@
-"""Local-only instructional API. Do not deploy with public access."""
+"""Local-only Day 7 auth and tenant-isolation teaching API."""
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 import os
 import sqlite3
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI,HTTPException,Request,Response,Depends
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
-from .database import initialize, record_sale, record_return, Conflict, Missing
-from .reporting import dashboard
+from pydantic import BaseModel,ConfigDict,Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from .database import initialize,record_sale,record_return,Conflict,Missing
+from .reporting import dashboard,inventory
+from .auth import authenticate,session_identity,revoke_session,SESSION_SECONDS,COOKIE_NAME
 
-DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "bizpilot.sqlite3"
+DEFAULT_DB=Path(__file__).resolve().parent.parent/"data"/"bizpilot_day7.sqlite3"
+ORIGINS={f"http://{host}:{port}" for host in ("localhost","127.0.0.1") for port in (5173,8000,4173)}
+
+class LoginInput(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    email:str=Field(min_length=1,max_length=254)
+    password:str=Field(min_length=1,max_length=256)
 
 class SaleInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    product_id: str = Field(min_length=1,max_length=30)
-    customer_id: Annotated[int, Field(strict=True,ge=1)]
-    quantity: Annotated[int, Field(strict=True,ge=1,le=10000)]
-    operation_key: str = Field(min_length=8,max_length=100,pattern=r"^[A-Za-z0-9_-]+$")
+    model_config=ConfigDict(extra="forbid")
+    product_id:str=Field(min_length=1,max_length=30)
+    customer_id:Annotated[int,Field(strict=True,ge=1)]
+    quantity:Annotated[int,Field(strict=True,ge=1,le=10000)]
+    operation_key:str=Field(min_length=8,max_length=100,pattern=r"^[A-Za-z0-9_-]+$")
 
 class ReturnInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    operation_key: str = Field(min_length=8,max_length=100,pattern=r"^[A-Za-z0-9_-]+$")
+    model_config=ConfigDict(extra="forbid")
+    operation_key:str=Field(min_length=8,max_length=100,pattern=r"^[A-Za-z0-9_-]+$")
 
 def create_app(db_path=None):
-    path = Path(db_path or os.environ.get("BIZPILOT_DB", DEFAULT_DB))
-
+    path=Path(db_path or os.environ.get("BIZPILOT_DB",DEFAULT_DB))
     @asynccontextmanager
     async def lifespan(app):
         initialize(path)
         yield
+    app=FastAPI(title="BizPilot AI — Day 7 local API",version="0.3.0",lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=["127.0.0.1","localhost","testserver"])
 
-    app = FastAPI(title="BizPilot AI — local demo API",version="0.2.0",lifespan=lifespan)
+    @app.middleware("http")
+    async def guard(request:Request,call_next):
+        # Exact origin allowlist, including login/logout; do not trust request Host for this decision.
+        if request.url.path.startswith("/api/") and request.method not in ("GET","HEAD","OPTIONS"):
+            if request.headers.get("origin") not in ORIGINS:
+                return JSONResponse(status_code=403,content={"detail":"Request origin not allowed."},headers={"Cache-Control":"no-store"})
+        response=await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"]="no-store"
+        return response
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request:Request,exc:RequestValidationError):
+        # Do not echo password values or submitted request bodies.
+        return JSONResponse(status_code=422,content={"detail":"Invalid request fields."})
     @app.exception_handler(Conflict)
-    async def conflict(request:Request, exc:Conflict):
+    async def conflict(request:Request,exc:Conflict):
         return JSONResponse(status_code=409,content={"detail":str(exc)})
-
     @app.exception_handler(Missing)
-    async def missing(request:Request, exc:Missing):
+    async def missing(request:Request,exc:Missing):
         return JSONResponse(status_code=404,content={"detail":str(exc)})
-
     @app.exception_handler(sqlite3.OperationalError)
-    async def unavailable(request:Request, exc:sqlite3.OperationalError):
-        return JSONResponse(status_code=503,content={"detail":"Database temporarily unavailable. Retry with the same operation key."})
+    async def unavailable(request:Request,exc:sqlite3.OperationalError):
+        return JSONResponse(status_code=503,content={"detail":"Database temporarily unavailable. Retry mutations using their original operation key."})
+
+    def current_user(request:Request):
+        user=session_identity(path,request.cookies.get(COOKIE_NAME))
+        if user is None:
+            raise HTTPException(401,"Sign in to continue.")
+        # Optional browser-side stale-tab guard. It never grants permission or selects a tenant.
+        expected=request.headers.get("x-bizpilot-context")
+        if expected is not None and expected!=f"{user['userId']}:{user['businessId']}":
+            raise HTTPException(401,"Account changed in another tab. Sign in again.")
+        return user
+    def owner(user:dict=Depends(current_user)):
+        if user["role"]!="owner":
+            raise HTTPException(403,"Owner permission required.")
+        return user
 
     @app.get("/api/health")
     def health():
         return {"status":"ok","mode":"local-demo"}
-
+    @app.post("/api/auth/login")
+    def login(body:LoginInput,request:Request,response:Response):
+        result=authenticate(path,body.email,body.password,request.cookies.get(COOKIE_NAME))
+        if result is None:
+            raise HTTPException(401,"Invalid credentials.")
+        token,user=result
+        # Local loopback HTTP only. Secure=True and HTTPS are required for a production system.
+        response.set_cookie(COOKIE_NAME,token,max_age=SESSION_SECONDS,httponly=True,samesite="strict",secure=False,path="/api")
+        return user
+    @app.get("/api/me")
+    def me(user:dict=Depends(current_user)):
+        return user
+    @app.post("/api/auth/logout")
+    def logout(request:Request,response:Response,user:dict=Depends(current_user)):
+        revoke_session(path,request.cookies.get(COOKIE_NAME))
+        response.delete_cookie(COOKIE_NAME,path="/api",httponly=True,samesite="strict")
+        return {"status":"signed out"}
+    @app.get("/api/inventory")
+    def get_inventory(user:dict=Depends(current_user)):
+        return inventory(path,user["businessId"])
     @app.get("/api/dashboard")
-    def get_dashboard(days:int=30):
+    def get_dashboard(days:int=30,user:dict=Depends(owner)):
         if days not in (7,30,90):
-            raise HTTPException(status_code=422,detail="Use 7, 30 or 90 days.")
-        return dashboard(path,days)
-
+            raise HTTPException(422,"Use 7, 30 or 90 days.")
+        return dashboard(path,user["businessId"],days)
     @app.post("/api/demo/sales")
-    def sale(body:SaleInput):
-        return record_sale(path,body.operation_key,body.product_id,body.customer_id,body.quantity)
-
+    def sale(body:SaleInput,user:dict=Depends(owner)):
+        return record_sale(path,user["businessId"],body.operation_key,body.product_id,body.customer_id,body.quantity)
     @app.post("/api/demo/sales/{order_id}/return")
-    def return_sale(order_id:str,body:ReturnInput):
-        return record_return(path,body.operation_key,order_id)
-
+    def return_sale(order_id:str,body:ReturnInput,user:dict=Depends(owner)):
+        return record_return(path,user["businessId"],body.operation_key,order_id)
     return app
-
-app = create_app()
+app=create_app()

@@ -1,6 +1,6 @@
 # BizPilot AI
 
-**Status:** Day 6 local full-stack teaching prototype (fictional data only).  
+**Status:** Day 7 authenticated local full-stack teaching prototype (fictional data only).  
 **Product lead:** Raees Muhammad Ismail  
 **Approach:** AI-assisted software engineering, with human review and testing.
 
@@ -28,10 +28,11 @@ React + Tailwind CSS (frontend), FastAPI (backend), SQLite (local prototype data
 - [Acceptance criteria and backlog](docs/ACCEPTANCE.md)
 
 - [Day 5 frontend milestone](docs/DAY5_FRONTEND.md)
-- [Day 6 backend and local setup](docs/DAY6_BACKEND.md)
+- [Day 6 backend milestone (historical)](docs/DAY6_BACKEND.md)
+- [Day 7 setup, authentication and access control](docs/DAY7_SECURITY.md)
 
 ## Current capabilities
 
-The frontend retrieves server-calculated business metrics, inventory, fictional orders and customer records from SQLite. The local demo can register an immediately completed single-product sale, reject insufficient stock, retry a request without a duplicate sale, and record a full resellable return for a new demo sale. Changes persist across backend restarts. See Day 6 for setup and tests.
+The frontend retrieves server-calculated business metrics, inventory, fictional orders and customer records from SQLite. The local demo can register an immediately completed single-product sale, reject insufficient stock, retry a request without a duplicate sale, and record a full resellable return for a new demo sale. Changes persist across backend restarts. Day 7 adds two fictional businesses, four demo accounts, salted password hashing, expiring server-side sessions, role checks and tenant-scoped reads and writes. Owners can see reports and perform demo transactions; employees only read their own inventory. Use the **Day 7 setup** above. A new Day 7 database is seeded separately; the Day 6 database is left untouched and not migrated.
 
-**Do not deploy this local demo publicly.** No authentication, role enforcement, tenant isolation, actual payment processing or LLM integration has been implemented. Day 4 requirements and architecture documents are future design proposals, not claims of implemented capabilities.
+**Do not deploy this local demo publicly.** The demo credentials are deliberately public, sessions use loopback HTTP, tenant isolation is application-scoped, and account management, production security, actual payment processing and LLM integration remain unfinished. PostgreSQL row-level access policies and independent security review are planned. Day 4 requirements and architecture documents describe the future design, not all implemented capabilities.

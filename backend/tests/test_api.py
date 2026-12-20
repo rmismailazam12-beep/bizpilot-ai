@@ -4,14 +4,29 @@ from tempfile import TemporaryDirectory
 import unittest
 from fastapi.testclient import TestClient
 from app.main import create_app
-from app.database import transaction, record_sale
+from app.database import transaction, record_sale, initialize
+from shutil import copyfile
+ORIGIN={"Origin":"http://127.0.0.1:5173"}
+OWNER={"email":"owner@northline.example","password":"NorthlineDemo7!"}
 
 class ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.template_dir=TemporaryDirectory()
+        cls.template=Path(cls.template_dir.name)/"template.sqlite3"
+        initialize(cls.template)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.template_dir.cleanup()
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.path = Path(self.temp.name)/"test.sqlite3"
-        self.client = TestClient(create_app(self.path))
+        copyfile(self.template,self.path)
+        self.client = TestClient(create_app(self.path),headers=ORIGIN)
         self.client.__enter__()
+        self.assertEqual(self.client.post("/api/auth/login",json=OWNER).status_code,200)
 
     def tearDown(self):
         self.client.__exit__(None,None,None)
@@ -100,7 +115,8 @@ class ApiTests(unittest.TestCase):
 
     def test_persistence_across_app_restart(self):
         result=self.sale().json()
-        with TestClient(create_app(self.path)) as new_client:
+        with TestClient(create_app(self.path),headers=ORIGIN) as new_client:
+            self.assertEqual(new_client.post("/api/auth/login",json=OWNER).status_code,200)
             d=new_client.get("/api/dashboard").json()
             self.assertEqual(d["stock"],557)
             self.assertEqual(d["orders"][0]["id"],result["orderId"])
@@ -119,7 +135,7 @@ class ApiTests(unittest.TestCase):
                 WHEN NEW.reason='demo sale' BEGIN SELECT RAISE(ABORT,'test failure'); END""")
         import sqlite3
         with self.assertRaises(sqlite3.IntegrityError):
-            record_sale(self.path,"rollback-001","P01",1,5)
+            record_sale(self.path,1,"rollback-001","P01",1,5)
         self.assertEqual(self.stock(),186)
         with transaction(self.path) as con:
             self.assertEqual(con.execute("SELECT COUNT(*) FROM operations").fetchone()[0],0)
@@ -134,7 +150,7 @@ class ApiTests(unittest.TestCase):
         self.returned(result["orderId"])
         with transaction(self.path) as con:
             rows=con.execute("""SELECT p.id,p.available,SUM(m.delta) movement_total FROM products p
-                JOIN stock_movements m ON p.id=m.product_id GROUP BY p.id""").fetchall()
+                JOIN stock_movements m ON p.business_id=m.business_id AND p.id=m.product_id WHERE p.business_id=1 GROUP BY p.id""").fetchall()
         self.assertEqual(len(rows),8)
         self.assertTrue(all(r["available"]==r["movement_total"] for r in rows))
 
