@@ -34,3 +34,8 @@ export const money=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currenc
 export const exactMoney=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100)
 export const delta=(current:number,previous:number)=>previous===0?null:100*(current-previous)/previous
 export function shortDate(day:number,asOf:string){const d=new Date(asOf+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-day);return d.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})}
+
+export type AssistantStatus = {openaiConfigured:boolean;model:string}
+export type AssistantResult = {mode:'local'|'openai'|'local-fallback'|'refused';topic:string|null;days:number;asOf:string;answer:string;facts:{label:string;value:string}[];recommendations:string[];warning:string|null}
+export const getAssistantStatus=(user:Identity,signal?:AbortSignal)=>request<AssistantStatus>('/api/assistant/status',{headers:context(user),signal})
+export const askAssistant=(user:Identity,question:string,days:number,mode:'local'|'openai',signal?:AbortSignal)=>request<AssistantResult>('/api/assistant/ask',{method:'POST',headers:context(user),body:JSON.stringify({question,days,mode}),signal})

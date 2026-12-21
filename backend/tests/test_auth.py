@@ -1,4 +1,4 @@
-﻿"""Authentication, session, role and tenant boundary regression tests."""
+"""Authentication, session, role and tenant boundary regression tests."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from shutil import copyfile
@@ -193,4 +193,3 @@ class AuthTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-

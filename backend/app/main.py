@@ -1,7 +1,7 @@
-"""Local-only Day 7 auth and tenant-isolation teaching API."""
+"""Local-only Day 8 read-only assistant with auth and tenant-isolation teaching API."""
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated,Literal
 import os
 import sqlite3
 from fastapi import FastAPI,HTTPException,Request,Response,Depends
@@ -11,6 +11,7 @@ from pydantic import BaseModel,ConfigDict,Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .database import initialize,record_sale,record_return,Conflict,Missing
 from .reporting import dashboard,inventory
+from .assistant import ask as assistant_ask,status as assistant_status
 from .auth import authenticate,session_identity,revoke_session,SESSION_SECONDS,COOKIE_NAME
 
 DEFAULT_DB=Path(__file__).resolve().parent.parent/"data"/"bizpilot_day7.sqlite3"
@@ -20,6 +21,12 @@ class LoginInput(BaseModel):
     model_config=ConfigDict(extra="forbid")
     email:str=Field(min_length=1,max_length=254)
     password:str=Field(min_length=1,max_length=256)
+
+class AssistantInput(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    question:str=Field(min_length=1,max_length=500)
+    days:Literal[7,30,90]=30
+    mode:Literal["local","openai"]="local"
 
 class SaleInput(BaseModel):
     model_config=ConfigDict(extra="forbid")
@@ -38,7 +45,7 @@ def create_app(db_path=None):
     async def lifespan(app):
         initialize(path)
         yield
-    app=FastAPI(title="BizPilot AI — Day 7 local API",version="0.3.0",lifespan=lifespan)
+    app=FastAPI(title="BizPilot AI — Day 8 local API",version="0.4.0",lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=["127.0.0.1","localhost","testserver"])
 
     @app.middleware("http")
@@ -108,6 +115,15 @@ def create_app(db_path=None):
         if days not in (7,30,90):
             raise HTTPException(422,"Use 7, 30 or 90 days.")
         return dashboard(path,user["businessId"],days)
+    @app.get("/api/assistant/status")
+    def assistant_config(user:dict=Depends(owner)):
+        return assistant_status()
+    @app.post("/api/assistant/ask")
+    def assistant_report(body:AssistantInput,request:Request,user:dict=Depends(owner)):
+        result=assistant_ask(path,user["businessId"],body.days,body.question,body.mode)
+        if current_user(request)!=user:
+            raise HTTPException(401,"Account changed. Sign in again.")
+        return result
     @app.post("/api/demo/sales")
     def sale(body:SaleInput,user:dict=Depends(owner)):
         return record_sale(path,user["businessId"],body.operation_key,body.product_id,body.customer_id,body.quantity)

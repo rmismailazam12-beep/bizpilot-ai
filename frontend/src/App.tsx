@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Box, CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Download, LayoutGrid, Lightbulb, Menu, Package, Search, Shirt, Sparkles, Users, X } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Box, CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Download, LayoutGrid, Menu, Package, Search, Shirt, Sparkles, Users, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ApiError, createSale, delta, exactMoney, getDashboard, money, returnSale, shortDate } from './api'
 import type { Dashboard, Order, Product, Series, Identity } from './api'
 import { SignOut } from './SignOut'
 import { Operations } from './Operations'
+import { Assistant } from './Assistant'
 import type { PendingOperation } from './Operations'
 
-const nav=[{key:'overview',label:'Overview',icon:LayoutGrid},{key:'inventory',label:'Inventory',icon:Package},{key:'orders',label:'Orders',icon:ClipboardList},{key:'customers',label:'Customers',icon:Users},{key:'reports',label:'Reports',icon:BarChart3},{key:'insights',label:'Insights',icon:Sparkles}] as const
+const nav=[{key:'overview',label:'Overview',icon:LayoutGrid},{key:'inventory',label:'Inventory',icon:Package},{key:'orders',label:'Orders',icon:ClipboardList},{key:'customers',label:'Customers',icon:Users},{key:'reports',label:'Reports',icon:BarChart3},{key:'insights',label:'AI assistant',icon:Sparkles}] as const
 type Page=typeof nav[number]['key']
 const pageDetails:Record<Page,{title:string;sub:string}>={
   overview:{title:'Business overview',sub:'Here’s how your store is performing.'},
@@ -15,7 +16,7 @@ const pageDetails:Record<Page,{title:string;sub:string}>={
   orders:{title:'Orders',sub:'Browse fictional orders and their current status.'},
   customers:{title:'Customers',sub:'Understand purchasing activity for the selected period.'},
   reports:{title:'Sales reports',sub:'Compare your store’s performance across periods.'},
-  insights:{title:'Business insights',sub:'Explore rule-based observations from your fictional data.'},
+  insights:{title:'Business assistant',sub:'Get grounded answers and recommendations for your store.'},
 }
 const iconFor=(p:Product)=>p.category==='Accessories'?Box:Shirt
 function ProductMark({p}:{p:Product}){const Icon=iconFor(p);return <span className={'product-mark '+p.tone}><Icon size={19} strokeWidth={1.7}/></span>}
@@ -98,7 +99,6 @@ function DashboardView({user,onSignedOut,data,selectedDays,changeDays,loading,er
   }
   const metricCards=<div className="metrics"><Stat label="Net sales" value={money(summary.netSales)} icon={CircleDollarSign} change={delta(summary.netSales,prior.netSales)} note="vs prior period"/><Stat label="Gross profit" value={money(summary.grossProfit)} icon={Activity} change={delta(summary.grossProfit,prior.grossProfit)} note="vs prior period"/><Stat label="Available stock" value={stock.toLocaleString()} icon={Package} note={low.length+' products need attention'}/><Stat label="Returned orders" value={String(summary.returned)} icon={ArrowDownRight} note={summary.completed+' completed orders'}/></div>
   const attention=<section className="card attention"><div className="panel-head"><div><h2>Stock alerts</h2><p>At or below reorder level</p></div><span className="alert-count">{low.length}</span></div><div className="alert-list">{low.map(p=><div className="alert-row" key={p.id}><ProductMark p={p}/><div className="grow"><strong>{p.name}</strong><span>{p.sku}</span></div><div className="stock-num"><strong>{p.available} left</strong><span>Min. {p.threshold}</span></div></div>)}</div><button className="text-button" onClick={()=>navigate('inventory')}>View inventory <ArrowRight size={15}/></button></section>
-  const insights=<div className="insight-grid"><section className="card insight"><span className="insight-icon"><Sparkles size={20}/></span><h3>Sales opportunity</h3><p>{winners[0]?.name??'No product'} is the top product by units sold ({winners[0]?.units??0}). Consider reviewing stock and demand before planning a promotion.</p></section><section className="card insight"><span className="insight-icon"><Package size={20}/></span><h3>Inventory attention</h3><p>{low.length} items are at or below reorder thresholds. {low.length>0?low[0].name+' has '+low[0].available+' units available; investigate before placing a purchase order.':'No stock alerts at the moment.'}</p></section><section className="card insight"><span className="insight-icon"><BarChart3 size={20}/></span><h3>Gross margin</h3><p>{summary.netSales>0?(100*summary.grossProfit/summary.netSales).toFixed(1):'0'}% of net sales remains after product cost. Operating expenses are not included, so this is not net profit.</p></section></div>
   return <div className="app-shell">
     {menu&&<button aria-label="Close menu" className="backdrop" onClick={()=>setMenu(false)}/>}
     <aside className={'sidebar '+(menu?'open':'')}><div className="brand"><span className="brand-icon"><BarChart3 size={26} strokeWidth={2.5}/></span><span>bizpilot<span className="brand-accent">.</span><small>BUSINESS SUITE</small></span><button className="mobile-close" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={20}/></button></div>
@@ -117,6 +117,6 @@ function DashboardView({user,onSignedOut,data,selectedDays,changeDays,loading,er
     {page==='orders'&&<><Operations data={data} disabled={unavailable||busy||!!pending} submit={execute}/><section className="card full-panel"><div className="panel-head"><div><h2>Order history</h2><p>{current.length} orders in period · Returned totals are original order amounts</p></div></div><div className="filters"><label className="search"><Search size={17}/><input aria-label="Search orders" placeholder="Search order or customer" value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label="Order status" value={status} onChange={e=>setStatus(e.target.value)}>{['All statuses','Completed','Processing','Returned','Cancelled'].map(s=><option key={s}>{s}</option>)}</select></div><OrdersTable items={filteredOrders} asOf={asOf}/></section></>}
     {page==='customers'&&<section className="card full-panel"><div className="panel-head"><div><h2>Customer activity</h2><p>Fictional customer records · Completed sales only</p></div></div><div className="filters"><label className="search"><Search size={17}/><input aria-label="Search customers" placeholder="Search customers" value={search} onChange={e=>setSearch(e.target.value)}/></label></div><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Completed orders</th><th className="align-right">Net spending</th></tr></thead><tbody>{filteredCustomers.map(c=><tr key={c.name}><td className="strong">{c.name}</td><td>{c.orders}</td><td className="align-right">{exactMoney(c.spend)}</td></tr>)}</tbody></table>{!filteredCustomers.length&&<div className="empty">No customers match your search.</div>}</div></section>}
     {page==='reports'&&<>{metricCards}<SalesChart days={days} series={series}/><section className="card full-panel"><div className="panel-head"><div><h2>Product performance</h2><p>Ranked by completed units in the selected period</p></div></div><div className="table-scroll"><table><thead><tr><th>Product</th><th>Units sold</th><th>Net sales</th></tr></thead><tbody>{winners.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.units}</td><td>{exactMoney(p.netSales)}</td></tr>)}</tbody></table></div></section></>}
-    {page==='insights'&&<><div className="notice insight-notice"><Lightbulb size={18}/> Rule-based demonstration only. Live AI integration is planned for a later milestone.</div>{insights}</>}
-    <footer>BizPilot AI · Day 7 authenticated demo · Local fictional data only · No real payments</footer></div></main></div>
+    {page==='insights'&&<Assistant key={days} user={user} days={days} onSignedOut={onSignedOut}/>}
+    <footer>BizPilot AI · Day 8 authenticated demo · Local fictional data only · No real payments</footer></div></main></div>
 }
