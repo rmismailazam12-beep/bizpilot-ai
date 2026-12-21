@@ -63,7 +63,7 @@ export function OwnerDashboard({user,onSignedOut}:{user:Identity;onSignedOut:()=
     try{
       sessionStorage.setItem(PENDING_KEY,JSON.stringify(op))
       const result=op.kind==='sale'?await createSale(user,{product_id:op.product_id,customer_id:op.customer_id,quantity:op.quantity,operation_key:op.key}):await returnSale(user,op.orderId,op.key)
-      setMessage({text:result.orderId+' — '+result.status+'. Stock and reports have been recorded in SQLite.',error:false})
+      setMessage({text:result.orderId+' — '+result.status+'. Stock and reports have been recorded in the database.',error:false})
       sessionStorage.removeItem(PENDING_KEY);setPending(null);refresh()
     }catch(e){
       if(e instanceof ApiError&&[401,403].includes(e.status)){onSignedOut()}else if(e instanceof ApiError&&e.status>=400&&e.status<500){
@@ -118,5 +118,5 @@ function DashboardView({user,onSignedOut,data,selectedDays,changeDays,loading,er
     {page==='customers'&&<section className="card full-panel"><div className="panel-head"><div><h2>Customer activity</h2><p>Fictional customer records · Completed sales only</p></div></div><div className="filters"><label className="search"><Search size={17}/><input aria-label="Search customers" placeholder="Search customers" value={search} onChange={e=>setSearch(e.target.value)}/></label></div><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Completed orders</th><th className="align-right">Net spending</th></tr></thead><tbody>{filteredCustomers.map(c=><tr key={c.name}><td className="strong">{c.name}</td><td>{c.orders}</td><td className="align-right">{exactMoney(c.spend)}</td></tr>)}</tbody></table>{!filteredCustomers.length&&<div className="empty">No customers match your search.</div>}</div></section>}
     {page==='reports'&&<>{metricCards}<SalesChart days={days} series={series}/><section className="card full-panel"><div className="panel-head"><div><h2>Product performance</h2><p>Ranked by completed units in the selected period</p></div></div><div className="table-scroll"><table><thead><tr><th>Product</th><th>Units sold</th><th>Net sales</th></tr></thead><tbody>{winners.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.units}</td><td>{exactMoney(p.netSales)}</td></tr>)}</tbody></table></div></section></>}
     {page==='insights'&&<Assistant key={days} user={user} days={days} onSignedOut={onSignedOut}/>}
-    <footer>BizPilot AI · Day 8 authenticated demo · Local fictional data only · No real payments</footer></div></main></div>
+    <footer>BizPilot AI · Day 9 authenticated demo · Local fictional data only · No real payments</footer></div></main></div>
 }

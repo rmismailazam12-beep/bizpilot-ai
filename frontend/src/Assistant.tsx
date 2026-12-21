@@ -48,7 +48,7 @@ export function Assistant({user,days,onSignedOut}:{user:Identity;days:number;onS
   }
   return <div className="assistant-layout">
     <section className="card assistant-intro">
-      <div className="assistant-intro-top"><div className="assistant-mark"><Sparkles size={27}/></div><div><h2>Ask about your business</h2><p>Last {days} days · verified SQLite figures</p></div></div>
+      <div className="assistant-intro-top"><div className="assistant-mark"><Sparkles size={27}/></div><div><h2>Ask about your business</h2><p>Last {days} days · verified database figures</p></div></div>
       <p className="assistant-lead">Explore sales, profitability and inventory with explanations based on your own business records.</p>
       <div className="assistant-prompts">{prompts.map(({question,icon:Icon})=><button type="button" key={question} disabled={busy} onClick={()=>submit(question)}><Icon size={17}/><span>{question}</span><ArrowUpRight size={15}/></button>)}</div>
       <form className="assistant-form" onSubmit={e=>{e.preventDefault();submit(question)}}>

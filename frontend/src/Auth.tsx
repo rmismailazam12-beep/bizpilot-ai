@@ -21,7 +21,7 @@ function LoginScreen({onLogin}:{onLogin:(user:Identity)=>void}){
   return <main className="login-shell">
     <section className="login-brand-panel">
       <div className="brand login-brand"><span className="brand-icon"><BarChart3 size={26}/></span><span>bizpilot<span className="brand-accent">.</span><small>BUSINESS SUITE</small></span></div>
-      <div className="login-intro"><span className="login-mark"><ShieldCheck size={32}/></span><h1>Your business.<br/>Your workspace.</h1><p>Manage inventory, sales and performance in your own business account.</p><div className="login-role-note"><LockKeyhole size={18}/> Day 7 · Authentication and access control</div></div>
+      <div className="login-intro"><span className="login-mark"><ShieldCheck size={32}/></span><h1>Your business.<br/>Your workspace.</h1><p>Manage inventory, sales and performance in your own business account.</p><div className="login-role-note"><LockKeyhole size={18}/> Day 9 · Authentication and access control</div></div>
       <p className="login-footnote">Local training environment. All businesses and records are fictional.</p>
     </section>
     <section className="login-form-panel"><div className="login-form-inner">
@@ -59,7 +59,7 @@ function EmployeeWorkspace({user,onSignedOut}:{user:Identity;onSignedOut:()=>voi
       {error&&<div role="alert" className="notice error-notice">{error}<button className="text-button" onClick={()=>setRevision(r=>r+1)}>Retry</button></div>}
       <section className="card"><div className="panel-head"><div><h2>Products</h2><p>{data?data.length+' products':'Loading inventory…'}</p></div><button className="text-button" onClick={()=>setRevision(r=>r+1)}>Refresh inventory</button></div><div className="filters"><label className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search products" placeholder="Search products or SKU"/></label></div>
       <div className="table-scroll"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Retail price</th><th>Available</th><th>Status</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td className="strong">{p.name}</td><td>{p.sku}</td><td>{p.category}</td><td>{exactMoney(p.price)}</td><td>{p.available}</td><td><span className={'status '+(p.available===0?'out-of-stock':p.available<=p.threshold?'low-stock':'in-stock')}>{p.available===0?'Out of stock':p.available<=p.threshold?'Low stock':'In stock'}</span></td></tr>)}</tbody></table>{data&&products.length===0&&<p className="empty">No matching products.</p>}</div></section>
-      <footer className="employee-footer">BizPilot AI · Day 7 local demo · No live business records</footer>
+      <footer className="employee-footer">BizPilot AI · Day 9 local demo · No live business records</footer>
     </div>
   </main>
 }

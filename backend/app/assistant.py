@@ -4,6 +4,7 @@ import os
 import re
 import httpx
 from .database import AS_OF, transaction
+from .postgres import PostgresTarget
 from .reporting import totals
 
 DEFAULT_MODEL = "gpt-6.1-terra"
@@ -36,18 +37,19 @@ def classify(question):
 
 def snapshot(path, business_id, days):
     # SQLite read-only connection enforced in addition to the fixed SELECT statements.
-    with transaction(path) as con:
-        con.execute("PRAGMA query_only=ON")
+    with transaction(path,business_id=business_id) as con:
+        if not isinstance(path,PostgresTarget):
+            con.execute("PRAGMA query_only=ON")
         current = totals(con, business_id, 0, days)
         prior = totals(con, business_id, days, 2 * days)
         products = [dict(r) for r in con.execute("""
             SELECT p.name, p.available, p.threshold,
                    COALESCE(SUM(o.quantity),0) units,
-                   COALESCE(SUM(o.quantity*o.unit_price-o.discount),0) netSales,
-                   COALESCE(SUM(o.quantity*(o.unit_price-o.unit_cost)-o.discount),0) grossProfit
+                   COALESCE(SUM(o.quantity*o.unit_price-o.discount),0) "netSales",
+                   COALESCE(SUM(o.quantity*(o.unit_price-o.unit_cost)-o.discount),0) "grossProfit"
             FROM products p LEFT JOIN orders o ON o.business_id=p.business_id
                 AND o.product_id=p.id AND o.day>=0 AND o.day<? AND o.status='Completed'
-            WHERE p.business_id=? GROUP BY p.id ORDER BY p.id
+            WHERE p.business_id=? GROUP BY p.business_id,p.id,p.name,p.available,p.threshold ORDER BY p.id
         """, (days, business_id))]
     return current, prior, products
 

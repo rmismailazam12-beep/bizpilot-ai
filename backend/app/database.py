@@ -1,8 +1,9 @@
-"""Tenant-scoped SQLite storage for the local Day 7 demo."""
+"""Tenant-scoped storage: SQLite fallback and PostgreSQL (Day 9)."""
 from contextlib import contextmanager
 from pathlib import Path
 import json
 import sqlite3
+from .postgres import PostgresTarget,pg_transaction
 
 SEED = Path(__file__).with_name("seed.json")
 AS_OF = "2026-12-18"
@@ -76,7 +77,11 @@ def connect(path:Path):
     return con
 
 @contextmanager
-def transaction(path:Path,write=False):
+def transaction(path:Path,write=False,business_id=None):
+    if isinstance(path,PostgresTarget):
+        with pg_transaction(path,write,business_id) as con:
+            yield con
+        return
     con=connect(path)
     try:
         con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -105,6 +110,21 @@ def seed_business(con,business_id,seed):
              o["unitPrice"],o["unitCost"],o["discount"],o["status"]))
 
 def initialize(path:Path):
+    if isinstance(path,PostgresTarget):
+        # PostgreSQL must be explicitly migrated first. Never create a fresh seed silently.
+        with transaction(path) as con:
+            role=con.execute("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user").fetchone()
+            if role["rolsuper"] or role["rolbypassrls"]:
+                raise RuntimeError("Run the API as the dedicated non-superuser, not postgres.")
+            policies=con.execute("""SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='public' AND c.relrowsecurity AND c.relforcerowsecurity
+                AND c.relname IN ('customers','products','orders','operations','stock_movements')""").fetchone()[0]
+            if policies!=5:
+                raise RuntimeError("PostgreSQL tenant safeguards missing. Verify the Day 9 migration.")
+            row=con.execute("SELECT value FROM metadata WHERE key='day9_postgres'").fetchone()
+            if not row or row[0]!="1":
+                raise RuntimeError("PostgreSQL is not migrated; run app.migrate_postgres first.")
+        return
     # Deliberately do not operate on a Day 6 schema or overwrite its local database.
     path.parent.mkdir(parents=True,exist_ok=True)
     con=connect(path)
@@ -151,7 +171,7 @@ def record(con,business_id,key,request,result,product_id,order_id,delta,reason):
 
 def record_sale(path,business_id,key,product_id,customer_id,quantity):
     request=json.dumps(["sale",product_id,customer_id,quantity])
-    with transaction(path,write=True) as con:
+    with transaction(path,write=True,business_id=business_id) as con:
         previous=replay(con,business_id,key,request)
         if previous is not None:
             return previous
@@ -176,7 +196,7 @@ def record_sale(path,business_id,key,product_id,customer_id,quantity):
 
 def record_return(path,business_id,key,order_id):
     request=json.dumps(["return",order_id])
-    with transaction(path,write=True) as con:
+    with transaction(path,write=True,business_id=business_id) as con:
         previous=replay(con,business_id,key,request)
         if previous is not None:
             return previous

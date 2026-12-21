@@ -34,8 +34,8 @@ def verify_password(password,encoded):
 def digest_token(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-IDENTITY_SQL="""SELECT u.id userId,u.email,u.name,m.business_id businessId,
-    b.name businessName,m.role FROM users u JOIN memberships m ON m.user_id=u.id
+IDENTITY_SQL="""SELECT u.id "userId",u.email,u.name,m.business_id "businessId",
+    b.name "businessName",m.role FROM users u JOIN memberships m ON m.user_id=u.id
     JOIN businesses b ON b.id=m.business_id WHERE u.active=1 AND m.active=1"""
 
 def authenticate(path,email,password,old_token=None):

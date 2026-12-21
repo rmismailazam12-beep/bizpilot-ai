@@ -1,15 +1,17 @@
-"""Local-only Day 8 read-only assistant with auth and tenant-isolation teaching API."""
+"""Local-only Day 9 dual database, read-only assistant, auth and tenant-isolation teaching API."""
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated,Literal
 import os
 import sqlite3
+import psycopg
+from .postgres import PostgresTarget,target_from_env
 from fastapi import FastAPI,HTTPException,Request,Response,Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel,ConfigDict,Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from .database import initialize,record_sale,record_return,Conflict,Missing
+from .database import initialize,record_sale,record_return,Conflict,Missing,transaction
 from .reporting import dashboard,inventory
 from .assistant import ask as assistant_ask,status as assistant_status
 from .auth import authenticate,session_identity,revoke_session,SESSION_SECONDS,COOKIE_NAME
@@ -40,12 +42,22 @@ class ReturnInput(BaseModel):
     operation_key:str=Field(min_length=8,max_length=100,pattern=r"^[A-Za-z0-9_-]+$")
 
 def create_app(db_path=None):
-    path=Path(db_path or os.environ.get("BIZPILOT_DB",DEFAULT_DB))
+    if isinstance(db_path,PostgresTarget):
+        path=db_path
+    elif db_path is not None:
+        path=Path(db_path)
+    elif os.environ.get("BIZPILOT_DATABASE","sqlite")=="postgresql":
+        path=target_from_env()
+    elif os.environ.get("BIZPILOT_DATABASE","sqlite")=="sqlite":
+        path=Path(os.environ.get("BIZPILOT_DB",DEFAULT_DB))
+    else:
+        raise RuntimeError("BIZPILOT_DATABASE must be sqlite or postgresql.")
+    engine="postgresql" if isinstance(path,PostgresTarget) else "sqlite"
     @asynccontextmanager
     async def lifespan(app):
         initialize(path)
         yield
-    app=FastAPI(title="BizPilot AI — Day 8 local API",version="0.4.0",lifespan=lifespan)
+    app=FastAPI(title="BizPilot AI — Day 9 local API",version="0.5.0",lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=["127.0.0.1","localhost","testserver"])
 
     @app.middleware("http")
@@ -69,6 +81,11 @@ def create_app(db_path=None):
     @app.exception_handler(Missing)
     async def missing(request:Request,exc:Missing):
         return JSONResponse(status_code=404,content={"detail":str(exc)})
+    @app.exception_handler(psycopg.OperationalError)
+    @app.exception_handler(psycopg.errors.LockNotAvailable)
+    @app.exception_handler(psycopg.errors.QueryCanceled)
+    @app.exception_handler(psycopg.errors.DeadlockDetected)
+    @app.exception_handler(psycopg.errors.SerializationFailure)
     @app.exception_handler(sqlite3.OperationalError)
     async def unavailable(request:Request,exc:sqlite3.OperationalError):
         return JSONResponse(status_code=503,content={"detail":"Database temporarily unavailable. Retry mutations using their original operation key."})
@@ -89,7 +106,9 @@ def create_app(db_path=None):
 
     @app.get("/api/health")
     def health():
-        return {"status":"ok","mode":"local-demo"}
+        with transaction(path) as con:
+            con.execute("SELECT 1").fetchone()
+        return {"status":"ok","mode":"local-demo","database":engine}
     @app.post("/api/auth/login")
     def login(body:LoginInput,request:Request,response:Response):
         result=authenticate(path,body.email,body.password,request.cookies.get(COOKIE_NAME))
