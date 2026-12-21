@@ -1,0 +1,43 @@
+name: Docker CI
+
+on:
+  push:
+    branches: [main, feature/day10-docker]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Compose
+        run: docker compose config --quiet
+
+      - name: Build containers
+        run: docker compose build
+
+      - name: Start application
+        run: docker compose up -d
+
+      - name: Test backend through frontend
+        run: |
+          curl --fail --retry 20 --retry-all-errors --retry-delay 3 http://127.0.0.1:8080/api/health
+
+      - name: Test frontend
+        run: curl --fail http://127.0.0.1:8080/
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Clean up
+        if: always()
+        run: docker compose down -v

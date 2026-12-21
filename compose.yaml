@@ -1,0 +1,22 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      BIZPILOT_DATABASE: sqlite
+      BIZPILOT_DB: /app/data/bizpilot.sqlite3
+    volumes:
+      - bizpilot_data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  bizpilot_data:
