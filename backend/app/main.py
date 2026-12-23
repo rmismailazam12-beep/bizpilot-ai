@@ -17,7 +17,7 @@ from .assistant import ask as assistant_ask,status as assistant_status
 from .auth import authenticate,session_identity,revoke_session,SESSION_SECONDS,COOKIE_NAME
 
 DEFAULT_DB=Path(__file__).resolve().parent.parent/"data"/"bizpilot_day7.sqlite3"
-ORIGINS={f"http://{host}:{port}" for host in ("localhost","127.0.0.1") for port in (5173,8000,4173)}
+ORIGINS={f"http://{host}:{port}" for host in ("localhost","127.0.0.1") for port in (5173,8000,4173,8080)}
 
 class LoginInput(BaseModel):
     model_config=ConfigDict(extra="forbid")
