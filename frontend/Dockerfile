@@ -8,6 +8,8 @@ RUN npm ci
 
 COPY . .
 
+ARG VITE_HOSTED_DEMO=false
+ENV VITE_HOSTED_DEMO=$VITE_HOSTED_DEMO
 RUN npm run build
 
 FROM nginx:alpine

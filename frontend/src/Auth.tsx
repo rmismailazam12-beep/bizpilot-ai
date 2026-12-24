@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, BarChart3, Eye, EyeOff, LockKeyhole, Package, Search, ShieldCheck } from 'lucide-react'
 import { ApiError, exactMoney, getInventory, getMe, login } from './api'
@@ -5,7 +6,8 @@ import type { Identity, Product } from './api'
 import { OwnerDashboard } from './App'
 import { SignOut } from './SignOut'
 
-const demos=[
+const hostedDemo = import.meta.env.VITE_HOSTED_DEMO === "true"
+const demos = hostedDemo ? [] : [
   {name:'Northline owner',email:'owner@northline.example',password:'NorthlineDemo7!'},
   {name:'Northline employee',email:'employee@northline.example',password:'EmployeeDemo7!'},
   {name:'Harbor owner',email:'owner@harbor.example',password:'HarborDemo7!'},
@@ -25,7 +27,7 @@ function LoginScreen({onLogin}:{onLogin:(user:Identity)=>void}){
       <p className="login-footnote">Local training environment. All businesses and records are fictional.</p>
     </section>
     <section className="login-form-panel"><div className="login-form-inner">
-      <p className="login-kicker">BIZPILOT AI</p><h2>Sign in</h2><p className="muted login-subtitle">Choose a demo account or enter its credentials.</p>
+      <p className="login-kicker">BIZPILOT AI</p><h2>Sign in</h2><p className="muted login-subtitle">{hostedDemo ? "Enter your private demo credentials." : "Choose a demo account or enter its credentials."}</p>
       <form className="login-form" onSubmit={async e=>{
         e.preventDefault();setBusy(true);setError('')
         try{onLogin(await login(email,password))}catch(e){setError(e instanceof ApiError?e.message:'Cannot connect to the backend on port 8000.')}finally{setBusy(false)}
@@ -35,7 +37,7 @@ function LoginScreen({onLogin}:{onLogin:(user:Identity)=>void}){
         {error&&<p className="notice error-notice" role="alert">{error}</p>}
         <button type="submit" className="primary login-submit" disabled={busy}>{busy?'Signing in…':'Sign in'}<ArrowRight size={17}/></button>
       </form>
-      <section className="demo-accounts"><h3>Demo accounts</h3><p>Select an account to fill in its public demonstration credentials.</p><div className="account-grid">{demos.map(d=><button className="demo-account" key={d.email} disabled={busy} onClick={()=>{setEmail(d.email);setPassword(d.password);setError('')}}>{d.name}<ArrowRight size={14}/></button>)}</div></section>
+      {!hostedDemo && <section className="demo-accounts"><h3>Demo accounts</h3><p>Select an account to fill in its public demonstration credentials.</p><div className="account-grid">{demos.map(d=><button className="demo-account" key={d.email} disabled={busy} onClick={()=>{setEmail(d.email);setPassword(d.password);setError('')}}>{d.name}<ArrowRight size={14}/></button>)}</div></section>}
     </div></section>
   </main>
 }
