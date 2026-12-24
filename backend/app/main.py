@@ -19,6 +19,19 @@ from .auth import authenticate,session_identity,revoke_session,SESSION_SECONDS,C
 DEFAULT_DB=Path(__file__).resolve().parent.parent/"data"/"bizpilot_day7.sqlite3"
 ORIGINS={f"http://{host}:{port}" for host in ("localhost","127.0.0.1") for port in (5173,8000,4173,8080)}
 
+PUBLIC_ORIGIN = os.environ.get("BIZPILOT_PUBLIC_ORIGIN", "").strip()
+if PUBLIC_ORIGIN:
+    from urllib.parse import urlsplit
+    parsed = urlsplit(PUBLIC_ORIGIN)
+    if (parsed.scheme != "https" or not parsed.hostname
+            or parsed.path or parsed.query or parsed.fragment
+            or parsed.username or parsed.password):
+        raise RuntimeError("A valid HTTPS origin is required.")
+    if os.environ.get("BIZPILOT_DATABASE") != "postgresql":
+        raise RuntimeError("Hosted demo requires PostgreSQL.")
+    ORIGINS = {PUBLIC_ORIGIN}
+
+
 class LoginInput(BaseModel):
     model_config=ConfigDict(extra="forbid")
     email:str=Field(min_length=1,max_length=254)
@@ -116,7 +129,7 @@ def create_app(db_path=None):
             raise HTTPException(401,"Invalid credentials.")
         token,user=result
         # Local loopback HTTP only. Secure=True and HTTPS are required for a production system.
-        response.set_cookie(COOKIE_NAME,token,max_age=SESSION_SECONDS,httponly=True,samesite="strict",secure=False,path="/api")
+        response.set_cookie(COOKIE_NAME,token,max_age=SESSION_SECONDS,httponly=True,samesite="strict",secure=bool(PUBLIC_ORIGIN),path="/api")
         return user
     @app.get("/api/me")
     def me(user:dict=Depends(current_user)):
@@ -124,7 +137,7 @@ def create_app(db_path=None):
     @app.post("/api/auth/logout")
     def logout(request:Request,response:Response,user:dict=Depends(current_user)):
         revoke_session(path,request.cookies.get(COOKIE_NAME))
-        response.delete_cookie(COOKIE_NAME,path="/api",httponly=True,samesite="strict")
+        response.delete_cookie(COOKIE_NAME,path="/api",httponly=True,samesite="strict",secure=bool(PUBLIC_ORIGIN))
         return {"status":"signed out"}
     @app.get("/api/inventory")
     def get_inventory(user:dict=Depends(current_user)):
