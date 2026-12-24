@@ -19,17 +19,22 @@ from .auth import authenticate,session_identity,revoke_session,SESSION_SECONDS,C
 DEFAULT_DB=Path(__file__).resolve().parent.parent/"data"/"bizpilot_day7.sqlite3"
 ORIGINS={f"http://{host}:{port}" for host in ("localhost","127.0.0.1") for port in (5173,8000,4173,8080)}
 
+# Exact Host header names only: never add wildcard entries.
+ALLOWED_HOSTS=["127.0.0.1","localhost","testserver",
+               "backend.railway.internal","frontend.railway.internal"]
+
 PUBLIC_ORIGIN = os.environ.get("BIZPILOT_PUBLIC_ORIGIN", "").strip()
 if PUBLIC_ORIGIN:
     from urllib.parse import urlsplit
     parsed = urlsplit(PUBLIC_ORIGIN)
-    if (parsed.scheme != "https" or not parsed.hostname
+    if (parsed.scheme != "https" or not parsed.hostname or "*" in parsed.hostname
             or parsed.path or parsed.query or parsed.fragment
             or parsed.username or parsed.password):
         raise RuntimeError("A valid HTTPS origin is required.")
     if os.environ.get("BIZPILOT_DATABASE") != "postgresql":
         raise RuntimeError("Hosted demo requires PostgreSQL.")
     ORIGINS = {PUBLIC_ORIGIN}
+    ALLOWED_HOSTS.append(parsed.hostname)
 
 
 class LoginInput(BaseModel):
@@ -71,7 +76,7 @@ def create_app(db_path=None):
         initialize(path)
         yield
     app=FastAPI(title="BizPilot AI — Day 9 local API",version="0.5.0",lifespan=lifespan)
-    app.add_middleware(TrustedHostMiddleware,allowed_hosts=["127.0.0.1","localhost","testserver"])
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=ALLOWED_HOSTS)
 
     @app.middleware("http")
     async def guard(request:Request,call_next):
